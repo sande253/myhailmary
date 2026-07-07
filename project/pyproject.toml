@@ -1,0 +1,39 @@
+[project]
+name = "gaussian-splatting-mvp"
+version = "0.1.0"
+description = "Smartphone-based Gaussian Splatting reconstruction MVP for single automotive part"
+readme = "README.md"
+requires-python = ">=3.10"
+
+# ── Runtime dependencies ─────────────────────────────────────────────────────
+# PyTorch + CUDA are intentionally excluded here; they must be installed
+# via a separate index URL (see README §Installation).
+# torch==2.0.1+cu118  →  pip install torch==2.0.1+cu118 --index-url https://download.pytorch.org/whl/cu118
+dependencies = [
+    "numpy>=1.24,<2.0",
+    "Pillow>=10.0",
+    "pyyaml>=6.0",
+    "matplotlib>=3.7",
+    "plyfile>=0.9",
+    "tqdm>=4.65",
+    "pycolmap>=0.4.0",   # Python bindings for reading COLMAP binary reconstructions
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.4",
+    "pytest>=7.4",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+# uv-specific settings
+index-url = "https://pypi.org/simple"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+

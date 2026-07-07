@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gaussian Splat Viewer — Automotive Part MVP</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #0d0d0d;
+      color: #e0e0e0;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      overflow: hidden;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Top bar ─────────────────────────────────────────────────── */
+    #toolbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 16px;
+      background: #181818;
+      border-bottom: 1px solid #2a2a2a;
+      flex-shrink: 0;
+      z-index: 10;
+      flex-wrap: wrap;
+    }
+
+    #toolbar h1 {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #a0a0a0;
+      letter-spacing: 0.04em;
+      margin-right: auto;
+    }
+
+    button, label.btn {
+      padding: 5px 14px;
+      border-radius: 6px;
+      border: 1px solid #3a3a3a;
+      background: #222;
+      color: #ddd;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: background 0.15s;
+      white-space: nowrap;
+    }
+    button:hover, label.btn:hover { background: #2e2e2e; }
+
+    #file-input { display: none; }
+
+    #fps-display {
+      font-size: 0.75rem;
+      color: #666;
+      min-width: 60px;
+      text-align: right;
+    }
+
+    /* ── Status / error banner ──────────────────────────────────── */
+    #status-bar {
+      padding: 6px 16px;
+      font-size: 0.78rem;
+      background: #111;
+      color: #888;
+      border-bottom: 1px solid #1e1e1e;
+      flex-shrink: 0;
+      min-height: 28px;
+      transition: color 0.2s;
+    }
+    #status-bar.error  { color: #e05a5a; background: #1f0e0e; }
+    #status-bar.ok     { color: #5ae07a; background: #0e1f10; }
+    #status-bar.info   { color: #5ab4e0; }
+
+    /* ── Canvas container ───────────────────────────────────────── */
+    #viewer-container {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+
+    #viewer-container canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+    }
+
+    /* ── Drop overlay ───────────────────────────────────────────── */
+    #drop-overlay {
+      display: none;
+      position: absolute;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      border: 3px dashed #5ab4e0;
+      border-radius: 8px;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+      color: #5ab4e0;
+      z-index: 20;
+      pointer-events: none;
+    }
+    body.drag-over #drop-overlay { display: flex; }
+
+    /* ── Help tooltip ───────────────────────────────────────────── */
+    #help {
+      position: absolute;
+      bottom: 14px;
+      right: 16px;
+      font-size: 0.7rem;
+      color: #444;
+      line-height: 1.6;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+
+<div id="toolbar">
+  <h1>🚗 Gaussian Splat Viewer</h1>
+  <label class="btn" for="file-input">📂 Load .ply</label>
+  <input id="file-input" type="file" accept=".ply" />
+  <button id="btn-reset">⟳ Reset Camera</button>
+  <span id="fps-display">— fps</span>
+</div>
+
+<div id="status-bar" class="info">Ready — load a point_cloud.ply to start.</div>
+
+<div id="viewer-container">
+  <div id="drop-overlay">Drop .ply file here</div>
+  <div id="help">
+    Orbit: left-drag &nbsp;|&nbsp; Pan: right-drag &nbsp;|&nbsp;
+    Zoom: scroll &nbsp;|&nbsp; Reset: button above
+  </div>
+</div>
+
+<script type="module">
+import * as GaussianSplats3D from '@mkkellogg/gaussian-splats-3d';
+
+// ── State ─────────────────────────────────────────────────────────────────
+let viewer = null;
+let animFrameId = null;
+let lastFrameTime = performance.now();
+let frameCount = 0;
+
+const container   = document.getElementById('viewer-container');
+const statusBar   = document.getElementById('status-bar');
+const fpsDisplay  = document.getElementById('fps-display');
+const fileInput   = document.getElementById('file-input');
+const btnReset    = document.getElementById('btn-reset');
+
+// ── Helpers ───────────────────────────────────────────────────────────────
+function setStatus(msg, type = 'info') {
+  statusBar.textContent = msg;
+  statusBar.className = type;
+}
+
+function updateFPS() {
+  frameCount++;
+  const now = performance.now();
+  const elapsed = now - lastFrameTime;
+  if (elapsed >= 500) {
+    fpsDisplay.textContent = `${(frameCount / (elapsed / 1000)).toFixed(0)} fps`;
+    frameCount = 0;
+    lastFrameTime = now;
+  }
+}
+
+// ── Viewer lifecycle ──────────────────────────────────────────────────────
+function destroyViewer() {
+  if (animFrameId !== null) {
+    cancelAnimationFrame(animFrameId);
+    animFrameId = null;
+  }
+  if (viewer) {
+    viewer.dispose();
+    viewer = null;
+  }
+  // Remove any canvas left behind
+  container.querySelectorAll('canvas').forEach(c => c.remove());
+}
+
+function createViewer() {
+  destroyViewer();
+
+  viewer = new GaussianSplats3D.Viewer({
+    parentElement: container,
+    // Orbit controls are built-in
+    selfDrivenMode: false,   // we drive the render loop for FPS counter
+    sharedMemoryForWorkers: false,
+  });
+
+  // Render loop
+  function renderLoop() {
+    animFrameId = requestAnimationFrame(renderLoop);
+    viewer.update();
+    viewer.render();
+    updateFPS();
+  }
+  renderLoop();
+
+  return viewer;
+}
+
+async function loadPLY(source) {
+  setStatus('Loading splat…', 'info');
+
+  try {
+    const v = createViewer();
+
+    await v.addSplatScene(source, {
+      splatAlphaRemovalThreshold: 5,   // trim near-transparent splats
+      progressiveLoad: false,
+    });
+
+    setStatus('✓ Splat loaded — use mouse/touch to orbit.', 'ok');
+  } catch (err) {
+    destroyViewer();
+    const msg = err?.message ?? String(err);
+    setStatus(`ERROR loading splat: ${msg}`, 'error');
+    console.error(err);
+  }
+}
+
+// ── File picker ───────────────────────────────────────────────────────────
+fileInput.addEventListener('change', () => {
+  const file = fileInput.files?.[0];
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  loadPLY(url);
+  fileInput.value = '';   // allow re-selecting same file
+});
+
+// ── Drag-and-drop ─────────────────────────────────────────────────────────
+document.addEventListener('dragover', e => {
+  e.preventDefault();
+  document.body.classList.add('drag-over');
+});
+['dragleave', 'drop'].forEach(evt =>
+  document.addEventListener(evt, () => document.body.classList.remove('drag-over'))
+);
+document.addEventListener('drop', e => {
+  e.preventDefault();
+  const file = e.dataTransfer?.files?.[0];
+  if (!file) return;
+  if (!file.name.toLowerCase().endsWith('.ply')) {
+    setStatus('ERROR: Only .ply files are supported.', 'error');
+    return;
+  }
+  const url = URL.createObjectURL(file);
+  loadPLY(url);
+});
+
+// ── Reset camera ──────────────────────────────────────────────────────────
+btnReset.addEventListener('click', () => {
+  if (!viewer) return;
+  viewer.resetCamera();
+});
+
+// ── Responsive resize ─────────────────────────────────────────────────────
+const ro = new ResizeObserver(() => {
+  if (viewer) viewer.onResize();
+});
+ro.observe(container);
+</script>
+
+</body>
+</html>
+

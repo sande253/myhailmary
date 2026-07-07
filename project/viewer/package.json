@@ -1,0 +1,20 @@
+{
+  "name": "gaussian-splats-viewer",
+  "version": "1.0.0",
+  "description": "Browser viewer for 3D Gaussian Splatting output",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@mkkellogg/gaussian-splats-3d": "^0.4.1",
+    "three": "^0.165.0"
+  },
+  "devDependencies": {
+    "vite": "^5.3.0"
+  }
+}
+

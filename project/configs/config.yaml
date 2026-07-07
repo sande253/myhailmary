@@ -1,0 +1,42 @@
+# ============================================================
+# Gaussian Splatting MVP — Central Configuration
+# ============================================================
+# All paths are relative to the project root unless absolute.
+# Edit ONLY this file — no hardcoded values elsewhere.
+
+# ── Input ───────────────────────────────────────────────────
+video_path: "capture/input.mp4"          # supports .mp4 (H.264) and .mov (HEVC)
+
+# ── Frame Extraction ────────────────────────────────────────
+frames_dir: "frames"
+extraction_fps: 2                        # 2 fps × 60 s ≈ 120 frames (target: 100–150)
+# Set to 0 to extract every frame.
+
+# ── COLMAP ──────────────────────────────────────────────────
+colmap_exe: "colmap"                     # full path if not on PATH, e.g. "/usr/local/bin/colmap"
+colmap_dir: "colmap"
+colmap_db: "colmap/database.db"
+colmap_sparse: "colmap/sparse"
+colmap_camera_model: "OPENCV"            # SIMPLE_RADIAL | OPENCV | PINHOLE
+
+# Validation thresholds (pipeline aborts if ANY threshold fails)
+validation:
+  min_registered_ratio: 0.90            # >90 % of frames must be registered
+  max_mean_reprojection_error_px: 2.0   # pixels — automotive parts, clean capture expected
+  min_sparse_points: 1000               # minimum sparse 3-D points
+
+# ── Gaussian Splatting ──────────────────────────────────────
+gaussian_splatting_dir: "gaussian-splatting"   # cloned repo location (sibling or absolute)
+gaussian_output_dir: "gaussian/output"
+training_iterations: 30000             # full quality; reduce to 7000 for quick test
+# VRAM note: 24 GB recommended for 30 000 iters at full resolution.
+#            8 GB minimum: set training_iterations ≤ 7000 and resolution -r 2
+
+# Pinned versions (see README §Dependencies for install commands)
+# PyTorch : 2.0.1+cu118
+# CUDA    : 11.8
+
+# ── Viewer ──────────────────────────────────────────────────
+viewer_port: 8080
+splat_ply_path: "gaussian/output/point_cloud/iteration_30000/point_cloud.ply"
+
